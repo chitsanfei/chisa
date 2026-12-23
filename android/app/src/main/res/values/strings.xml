@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">chisa 觀看</string>
+    <string name="widget_continue_title">繼續觀看</string>
+    <string name="widget_recent_title">最近更新</string>
+    <string name="widget_continue_empty">還沒有未看完的影片</string>
+    <string name="widget_recent_empty">開啟 chisa 同步最新動態</string>
+    <string name="widget_progress">已看 %1$d%%</string>
+</resources>

@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "baseUrl": "https://hanime1.me",
+  "card": {
+    "link": "a.video-link",
+    "title": ".title",
+    "cover": "img.main-thumb",
+    "duration": ".duration",
+    "stats": ".stats-container .stat-item",
+    "uploader": ".subtitle a",
+    "uploadedAt": ".subtitle-time"
+  },
+  "home": {
+    "rowTitle": "a.horizontal-row-title",
+    "rowCards": ".video-item-container",
+    "tagRoaming": [
+      "裏番",
+      "泡麵番",
+      "3DCG",
+      "2D動畫",
+      "AI生成",
+      "MMD",
+      "Cosplay",
+      "Motion Anime"
+    ]
+  },
+  "search": {
+    "cards": ".video-item-container",
+    "gridCards": ".home-rows-videos-div.search-videos",
+    "gridTitle": ".home-rows-videos-title",
+    "gridCover": "img",
+    "pageSize": 12,
+    "pagination": ".pagination",
+    "nextPage": "a[rel=next], .pagination a.next, .pagination li.next:not(.disabled) a"
+  },
+  "watch": {
+    "title": "h3#shareBtn-title",
+    "player": "video#player",
+    "source": "video#player source",
+    "meta": ".video-details-wrapper.hidden-sm.hidden-md.hidden-lg.hidden-xl",
+    "uploader": "#video-artist-name",
+    "avatar": ".video-details-wrapper img[src*='/image/avatar/']",
+    "caption": ".video-caption-text",
+    "tags": ".video-tags-wrapper .single-video-tag a",
+    "like": "#video-like-btn",
+    "commentCount": "#tab-comments-count",
+    "commentsTab": "#comment-tablink",
+    "related": ".desktop-video-grid .video-item-container"
+  },
+  "comments": {
+    "item": ".comment-item-block",
+    "avatar": "img.img-circle",
+    "lines": ".comment-index-text",
+    "likeWrapper": "#comment-like-form-wrapper",
+    "sentinel": "#comment-scroll-sentinel"
+  },
+  "endpoints": {
+    "search": "/search",
+    "watch": "/watch",
+    "comments": "/loadComment"
+  }
+}

@@ -1,0 +1,720 @@
+name: CI
+
+on:
+  push:
+    branches: [master, dev]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-test:
+    name: Analyze & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.50.2
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.2"
+          channel: stable
+          cache: true
+
+      - name: Show toolchain versions
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test --reporter expanded
+
+  build-apk:
+    name: Build APK
+    runs-on: ubuntu-latest
+    needs: analyze-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Flutter 3.50.2
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.2"
+          channel: stable
+          cache: true
+
+      - name: Show toolchain versions
+        run: |
+          java -version
+          flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # 项目 android/app/build.gradle.kts 要求 release 构建必须提供 key.properties；
+      # 仓库不保存也不读取任何发布证书 / Secrets。CI 在 runner 内临时生成一次性
+      # 测试签名密钥，仅用于产出不发布的 Actions 制品，构建结束立即删除。
+      - name: Prepare ephemeral CI-only signing key
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYSTORE="$GITHUB_WORKSPACE/android/ci-ephemeral.jks"
+          rm -f "$KEYSTORE" android/key.properties
+          CI_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -noprompt \
+            -keystore "$KEYSTORE" \
+            -storetype PKCS12 \
+            -storepass "$CI_PASS" \
+            -keypass "$CI_PASS" \
+            -alias ci-ephemeral \
+            -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=chisa CI, OU=CI, O=chitsanfei, C=CN"
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=ci-ephemeral\nstoreFile=ci-ephemeral.jks\n' \
+            "$CI_PASS" "$CI_PASS" > android/key.properties
+          # 把本次临时证书的指纹写进 step summary，便于确认每次构建的测试签名都不同。
+          # 用 awk END 读完整个输入再输出，避免 awk 提前 exit 让 keytool 收到 SIGPIPE
+          # 在 set -euo pipefail 下偶发失败（实测曾出现 EXIT=1）。
+          FINGERPRINT="$(keytool -list -v -keystore "$KEYSTORE" -storepass "$CI_PASS" -alias ci-ephemeral | awk -F': ' '/SHA256: / { if (!fp) fp = $2 } END { print fp }')"
+          if ! grep -Eq '^([0-9A-F]{2}:){31}[0-9A-F]{2}$' <<< "$FINGERPRINT"; then
+            echo "::error::failed to read SHA-256 fingerprint of the ephemeral signing certificate"
+            exit 1
+          fi
+          printf '%s\n' "$FINGERPRINT" > "${RUNNER_TEMP:-/tmp}/ci-signing-fingerprint.txt"
+          echo "Generated ephemeral CI-only signing key."
+
+      - name: Build release APK
+        run: >
+          flutter build apk --release --split-per-abi --obfuscate
+          --split-debug-info=build/app/outputs/symbols
+
+      - name: Verify release APK artifacts
+        run: |
+          set -euo pipefail
+          OUT="build/app/outputs/flutter-apk"
+          SYMBOLS="build/app/outputs/symbols"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          AAPT2="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name aapt2 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ -z "$AAPT2" ]; then
+            echo "::error::Android build-tools (apksigner/aapt2) not found under $SDK_ROOT"
+            exit 1
+          fi
+          count="$(find "$OUT" -maxdepth 1 -type f -name 'app-*.apk' | wc -l | tr -d ' ')"
+          if [ "$count" -ne 3 ]; then
+            echo "::error::expected 3 split release APKs, found $count"
+            find "$OUT" -maxdepth 1 -type f -name 'app-*.apk' -print || true
+            exit 1
+          fi
+          if [ -z "$(find "$SYMBOLS" -type f -print -quit 2>/dev/null || true)" ]; then
+            echo "::error::obfuscation symbols directory is empty"
+            exit 1
+          fi
+          # 期望指纹来自本次运行临时生成的测试密钥（即第 5 步写入、step summary 公示的值）。
+          # 不能只核对 CN：必须逐个 APK 核对签名证书 SHA-256 指纹与本次密钥完全一致。
+          FP_FILE="${RUNNER_TEMP:-/tmp}/ci-signing-fingerprint.txt"
+          EXPECTED_FP=""
+          if [ -f "$FP_FILE" ]; then
+            EXPECTED_FP="$(tr -d ':[:space:]' < "$FP_FILE" | tr 'a-f' 'A-F')"
+          fi
+          if [ -z "$EXPECTED_FP" ]; then
+            echo "::error::missing per-run signing certificate fingerprint: $FP_FILE"
+            exit 1
+          fi
+          if ! grep -Eq '^[0-9A-F]{64}$' <<< "$EXPECTED_FP"; then
+            echo "::error::invalid per-run signing certificate fingerprint: $EXPECTED_FP"
+            exit 1
+          fi
+          echo "Expected per-run signing certificate SHA-256: $EXPECTED_FP"
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            apk="$OUT/app-${abi}-release.apk"
+            if [ ! -s "$apk" ]; then
+              echo "::error::missing release APK: $apk"
+              exit 1
+            fi
+            entries="$(unzip -Z1 "$apk")"
+            # 不要在 pipefail 下用 printf | grep -q（grep 提前退出会让 printf 收到 SIGPIPE）。
+            if ! grep -qx "lib/${abi}/libapp.so" <<< "$entries"; then
+              echo "::error::$apk is missing lib/${abi}/libapp.so"
+              exit 1
+            fi
+            if grep -q '^assets/flutter_assets/kernel_blob\.bin$' <<< "$entries"; then
+              echo "::error::$apk contains kernel_blob.bin (debug build, not release)"
+              exit 1
+            fi
+            other_abi="$(grep -E '^lib/[^/]+/libapp\.so$' <<< "$entries" | grep -vx "lib/${abi}/libapp.so" || true)"
+            if [ -n "$other_abi" ]; then
+              echo "::error::$apk contains unexpected ABI libraries: $other_abi"
+              exit 1
+            fi
+            if ! certs="$("$APKSIGNER" verify --print-certs "$apk")"; then
+              echo "::error::apksigner verification failed for $apk"
+              exit 1
+            fi
+            if ! grep -q 'Signer #1 certificate DN:.*CN=chisa CI' <<< "$certs"; then
+              echo "::error::$apk is not signed with the ephemeral CI test key"
+              printf '%s\n' "$certs" | grep 'Signer #1 certificate DN:' || true
+              exit 1
+            fi
+            ACTUAL_FP_RAW="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ {print $2; exit}' <<< "$certs")"
+            ACTUAL_FP="$(printf '%s' "$ACTUAL_FP_RAW" | tr -d ':[:space:]' | tr 'a-f' 'A-F')"
+            if [ -z "$ACTUAL_FP" ]; then
+              echo "::error::could not read signer certificate SHA-256 digest for $apk"
+              printf '%s\n' "$certs"
+              exit 1
+            fi
+            if [ "$ACTUAL_FP" != "$EXPECTED_FP" ]; then
+              echo "::error::$apk signer certificate SHA-256 mismatch: expected $EXPECTED_FP, got $ACTUAL_FP"
+              exit 1
+            fi
+            badging="$("$AAPT2" dump badging "$apk")"
+            if grep -q '^application-debuggable' <<< "$badging"; then
+              echo "::error::$apk is marked debuggable"
+              exit 1
+            fi
+            if ! grep -q "^native-code:.*'${abi}'" <<< "$badging"; then
+              echo "::error::$apk badging does not list native-code ${abi}"
+              grep '^native-code' <<< "$badging" || true
+              exit 1
+            fi
+            size="$(wc -c < "$apk" | tr -d ' ')"
+            echo "OK $apk size=$size sha256=$(sha256sum "$apk" | cut -d' ' -f1) signer-sha256=$ACTUAL_FP"
+          done
+          echo "Verified 3 release APKs and non-empty symbols directory."
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: chisa-apk
+          path: build/app/outputs/flutter-apk/app-*.apk
+          if-no-files-found: error
+
+      - name: Upload symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: chisa-symbols
+          path: build/app/outputs/symbols/
+          if-no-files-found: error
+
+      - name: Write CI test build notice to summary
+        if: always()
+        run: |
+          set -euo pipefail
+          FP=""
+          if [ -f "${RUNNER_TEMP:-/tmp}/ci-signing-fingerprint.txt" ]; then
+            FP="$(cat "${RUNNER_TEMP:-/tmp}/ci-signing-fingerprint.txt")"
+          fi
+          SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+          {
+            echo "## 构建产物说明（仅测试，非发布包）"
+            echo ""
+            echo "- \`chisa-apk\` 是用本次构建临时生成的测试密钥签名的 Android release 测试包，仅用于 CI 验证与测试安装；不会发布、部署或上架。"
+            echo "- 临时密钥每次运行都在 runner 内重新生成（本次证书 SHA-256：${FP:-未生成}），不读取仓库 Secrets，不上传、不保留密钥文件，构建结束即删除。"
+            echo "- 每次运行密钥不同，**不同 CI 运行产出的 APK 不能覆盖安装**（签名不一致）；如需安装新构建必须先卸载旧包，**卸载会清除应用数据**。"
+            echo "- \`chisa-ios-ipa\` 为未签名 iOS 设备版测试 IPA，不可直接安装到真机，同样仅用于测试。"
+          } >> "$SUMMARY"
+
+      - name: Remove ephemeral signing key
+        if: always()
+        run: |
+          rm -f android/ci-ephemeral.jks android/key.properties
+
+  build-ios:
+    name: Build unsigned iOS IPA
+    runs-on: macos-latest
+    needs: analyze-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.50.2
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.2"
+          channel: stable
+          cache: true
+
+      - name: Show toolchain versions
+        run: |
+          flutter --version
+          xcodebuild -version
+          pod --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Precache iOS engine artifacts
+        run: flutter precache --ios
+
+      - name: Install CocoaPods dependencies
+        run: |
+          cd ios
+          pod install
+
+      - name: Build iOS device app without code signing
+        run: flutter build ios --release --no-codesign
+
+      - name: Package and verify unsigned device IPA
+        run: |
+          set -euo pipefail
+          REPO_ROOT="${GITHUB_WORKSPACE:-$PWD}"
+          APP="$REPO_ROOT/build/ios/iphoneos/Runner.app"
+          IPA="$REPO_ROOT/build/ios/ipa/chisa-ios-release-unsigned.ipa"
+          if [ ! -d "$APP" ]; then
+            echo "::error::missing device app bundle: $APP"
+            exit 1
+          fi
+          WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/chisa-ipa.XXXXXX")"
+          # 校验失败时不要留下未通过验证的 IPA，只保留校验通过、随后由下一步上传的产物。
+          trap 'rc=$?; rm -rf "$WORK"; if [ "$rc" -ne 0 ]; then rm -f "$IPA"; fi; exit "$rc"' EXIT
+          cat > "$WORK/macho.py" <<'PY'
+          import os
+          import struct
+          import sys
+
+          CPU_TYPE_ARM64 = 0x0100000C
+          MH_EXECUTE = 2
+          MH_DYLIB = 6
+          LC_BUILD_VERSION = 0x32
+          LC_VERSION_MIN_IPHONEOS = 0x25
+          LC_CODE_SIGNATURE = 0x1D
+          PLATFORM_IOS = 2
+
+          THIN_MAGICS = {
+              b"\xcf\xfa\xed\xfe": ("<", 64),
+              b"\xfe\xed\xfa\xcf": (">", 64),
+              b"\xce\xfa\xed\xfe": ("<", 32),
+              b"\xfe\xed\xfa\xce": (">", 32),
+          }
+          FAT_MAGICS = {
+              b"\xca\xfe\xba\xbe": (">", False),
+              b"\xbe\xba\xfe\xca": ("<", False),
+              b"\xca\xfe\xba\xbf": (">", True),
+              b"\xbf\xba\xfe\xca": ("<", True),
+          }
+
+
+          class MachOError(Exception):
+              pass
+
+
+          def parse_thin(data, label):
+              if len(data) < 28:
+                  raise MachOError(f"{label}: truncated Mach-O header")
+              magic = data[:4]
+              if magic not in THIN_MAGICS:
+                  raise MachOError(f"{label}: unsupported Mach-O magic {magic!r}")
+              endian, bits = THIN_MAGICS[magic]
+              if bits == 64:
+                  if len(data) < 32:
+                      raise MachOError(f"{label}: truncated 64-bit Mach-O header")
+                  _, cputype, cpusubtype, filetype, ncmds, sizeofcmds, flags, _ = struct.unpack_from(
+                      endian + "IiiIIIII", data, 0
+                  )
+                  off = 32
+              else:
+                  _, cputype, cpusubtype, filetype, ncmds, sizeofcmds, flags = struct.unpack_from(
+                      endian + "IiiIIII", data, 0
+                  )
+                  off = 28
+              if off + sizeofcmds > len(data):
+                  raise MachOError(f"{label}: truncated load commands")
+              platforms = []
+              has_codesig = False
+              for _ in range(ncmds):
+                  if off + 8 > len(data):
+                      raise MachOError(f"{label}: truncated load command")
+                  cmd, cmdsize = struct.unpack_from(endian + "II", data, off)
+                  if cmdsize < 8 or off + cmdsize > len(data):
+                      raise MachOError(f"{label}: invalid load command size")
+                  if cmd == LC_BUILD_VERSION:
+                      if cmdsize < 24:
+                          raise MachOError(f"{label}: truncated LC_BUILD_VERSION")
+                      platforms.append(struct.unpack_from(endian + "I", data, off + 8)[0])
+                  elif cmd == LC_VERSION_MIN_IPHONEOS:
+                      platforms.append(PLATFORM_IOS)
+                  elif cmd == LC_CODE_SIGNATURE:
+                      has_codesig = True
+                  off += cmdsize
+              return {
+                  "cputype": cputype & 0xFFFFFFFF,
+                  "cpusubtype": cpusubtype & 0xFFFFFFFF,
+                  "filetype": filetype,
+                  "platforms": platforms,
+                  "has_codesig": has_codesig,
+              }
+
+
+          def parse_macho(data, label):
+              if len(data) < 4:
+                  raise MachOError(f"{label}: empty Mach-O file")
+              magic4 = data[:4]
+              slices = []
+              if magic4 in FAT_MAGICS:
+                  endian, is64 = FAT_MAGICS[magic4]
+                  if len(data) < 8:
+                      raise MachOError(f"{label}: truncated fat header")
+                  nfat = struct.unpack_from(endian + "I", data, 4)[0]
+                  if nfat == 0 or nfat > 16:
+                      raise MachOError(f"{label}: invalid fat slice count")
+                  off = 8
+                  for idx in range(nfat):
+                      if is64:
+                          if off + 32 > len(data):
+                              raise MachOError(f"{label}: truncated fat arch table")
+                          _, _, slice_off, slice_size, _, _ = struct.unpack_from(endian + "iiQQII", data, off)
+                          off += 32
+                      else:
+                          if off + 20 > len(data):
+                              raise MachOError(f"{label}: truncated fat arch table")
+                          _, _, slice_off, slice_size, _ = struct.unpack_from(endian + "iiIII", data, off)
+                          off += 20
+                      if slice_off + slice_size > len(data):
+                          raise MachOError(f"{label}: fat slice outside file")
+                      slices.append(parse_thin(data[slice_off:slice_off + slice_size], f"{label}[fat:{idx}]"))
+              else:
+                  slices.append(parse_thin(data, label))
+              return slices
+
+
+          def scan(app_path):
+              entries = []
+              for root, dirs, files in os.walk(app_path, followlinks=False):
+                  dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+                  for name in sorted(files):
+                      path = os.path.join(root, name)
+                      if os.path.islink(path) or not os.path.isfile(path):
+                          continue
+                      with open(path, "rb") as fh:
+                          head = fh.read(8)
+                      if len(head) < 4:
+                          continue
+                      magic4 = head[:4]
+                      if magic4 in THIN_MAGICS:
+                          with open(path, "rb") as fh:
+                              data = fh.read()
+                          label = os.path.relpath(path, app_path)
+                          try:
+                              slices = [parse_thin(data, label)]
+                          except MachOError as exc:
+                              raise MachOError(f"cannot parse Mach-O: {exc}") from exc
+                          entries.append((label, slices))
+                      elif magic4 in FAT_MAGICS:
+                          endian, is64 = FAT_MAGICS[magic4]
+                          entry_size = 32 if is64 else 20
+                          if len(head) < 8:
+                              continue
+                          nfat = struct.unpack_from(endian + "I", head, 4)[0]
+                          if nfat == 0 or nfat > 16:
+                              continue
+                          with open(path, "rb") as fh:
+                              data = fh.read()
+                          if 8 + nfat * entry_size > len(data):
+                              # 例如 Java .class 的 0xCAFEBABE 头，不是 Mach-O。
+                              continue
+                          label = os.path.relpath(path, app_path)
+                          try:
+                              slices = parse_macho(data, label)
+                          except MachOError as exc:
+                              raise MachOError(f"cannot parse Mach-O: {exc}") from exc
+                          entries.append((label, slices))
+              return entries
+
+
+          def main():
+              if len(sys.argv) != 3:
+                  print("usage: macho.py <list|list-signed> <app>", file=sys.stderr)
+                  return 2
+              action, app_path = sys.argv[1], sys.argv[2]
+              try:
+                  entries = scan(app_path)
+              except MachOError as exc:
+                  print(f"ERROR: {exc}", file=sys.stderr)
+                  return 1
+              if action == "list":
+                  for rel, _ in entries:
+                      print(rel)
+                  return 0
+              if action == "list-signed":
+                  runner_signed = any(
+                      rel == "Runner" and any(s["has_codesig"] for s in slices)
+                      for rel, slices in entries
+                  )
+                  if runner_signed:
+                      print("Runner executable contains LC_CODE_SIGNATURE (expected unsigned build)", file=sys.stderr)
+                      return 1
+                  for rel, slices in entries:
+                      if rel == "Runner":
+                          continue
+                      if any(s["has_codesig"] for s in slices):
+                          print(rel)
+                  return 0
+              print(f"unknown action: {action}", file=sys.stderr)
+              return 2
+
+
+          if __name__ == "__main__":
+              sys.exit(main())
+          PY
+          STAGE="$WORK/stage/Payload/Runner.app"
+          mkdir -p "$WORK/stage/Payload" "$(dirname "$IPA")"
+          rm -f "$IPA"
+          cp -R "$APP" "$STAGE"
+          find "$WORK/stage/Payload" -name '.DS_Store' -delete
+
+          # 应用顶层签名/描述文件不属于 --no-codesign 的设备构建，出现即拒绝（不静默剥离）。
+          if [ -e "$STAGE/_CodeSignature" ]; then
+            echo "::error::Runner.app/_CodeSignature present; expected an unsigned --no-codesign build"
+            exit 1
+          fi
+          bad_provision="$(find "$STAGE" \( -name 'embedded.mobileprovision' -o -name '*.mobileprovision' -o -name 'SC_Info' -o -name '*.xcent' \) -print 2>/dev/null || true)"
+          if [ -n "$bad_provision" ]; then
+            echo "::error::signing/provisioning artifacts present in app bundle:"
+            printf '%s\n' "$bad_provision"
+            exit 1
+          fi
+
+          # 预编译框架（例如 Flutter.framework / 插件 xcframework）可能自带代码签名。
+          # 为使产出的 IPA 真正无签名，先移除嵌入 Mach-O 的既有签名和对应 _CodeSignature，
+          # 再对最终 IPA 做全量校验；Runner 主程序若带签名说明构建配置不对，直接失败。
+          SIGNED_LIST="$WORK/signed-macho.txt"
+          if ! python3 "$WORK/macho.py" list-signed "$STAGE" > "$SIGNED_LIST"; then
+            exit 1
+          fi
+          while IFS= read -r rel; do
+            if [ -z "$rel" ]; then
+              continue
+            fi
+            echo "Removing pre-existing signature from embedded binary: $rel"
+            if ! codesign --remove-signature "$STAGE/$rel"; then
+              echo "::error::codesign --remove-signature failed for $rel"
+              exit 1
+            fi
+          done < "$SIGNED_LIST"
+          # 清理嵌入框架里随旧签名留下的 _CodeSignature 目录（应用顶层目录前面已单独拒绝）。
+          find "$STAGE" -type d -name '_CodeSignature' -prune -exec rm -rf {} +
+
+          (cd "$WORK/stage" && zip -qry -X "$IPA" Payload)
+          if [ ! -s "$IPA" ]; then
+            echo "::error::IPA was not created: $IPA"
+            exit 1
+          fi
+          mkdir -p "$WORK/extract"
+          unzip -tq "$IPA"
+          unzip -q "$IPA" -d "$WORK/extract"
+          EXTRACTED="$WORK/extract/Payload/Runner.app"
+          python3 - "$IPA" "$EXTRACTED" "$WORK" <<'PY'
+          import os
+          import plistlib
+          import sys
+          import zipfile
+
+          ipa_path, app_path, work_dir = sys.argv[1], sys.argv[2], sys.argv[3]
+          sys.path.insert(0, work_dir)
+          import macho
+
+          errors = []
+
+          def fail(message):
+              errors.append(message)
+
+          # 1) IPA 归档结构：根目录只能是 Payload/，应用必须在 Payload/Runner.app/ 下。
+          try:
+              with zipfile.ZipFile(ipa_path) as zf:
+                  names = zf.namelist()
+          except Exception as exc:  # noqa: BLE001
+              print(f"ERROR: cannot open IPA archive: {exc}")
+              sys.exit(1)
+
+          if not names:
+              fail("IPA archive is empty")
+          for name in names:
+              if name.startswith("/") or ".." in name.split("/"):
+                  fail(f"unsafe path in IPA: {name}")
+              if name in ("Payload/", "Payload/Runner.app", "Payload/Runner.app/") or name.startswith("Payload/Runner.app/"):
+                  pass
+              else:
+                  fail(f"unexpected entry outside Payload/Runner.app/: {name}")
+              base = os.path.basename(name.rstrip("/"))
+              if base == ".DS_Store" or name.startswith("__MACOSX/") or "/__MACOSX/" in name:
+                  fail(f"forbidden archive metadata entry: {name}")
+          if "Payload/Runner.app/Info.plist" not in names:
+              fail("IPA missing Payload/Runner.app/Info.plist")
+          if "Payload/Runner.app/Runner" not in names:
+              fail("IPA missing Payload/Runner.app/Runner executable")
+
+          # 2) 解包后的设备版 .app 结构。
+          if not os.path.isdir(app_path):
+              fail(f"extracted app directory missing: {app_path}")
+
+          info = {}
+          info_path = os.path.join(app_path, "Info.plist")
+          if not os.path.isfile(info_path):
+              fail("Runner.app/Info.plist missing")
+          else:
+              try:
+                  with open(info_path, "rb") as fh:
+                      info = plistlib.load(fh)
+              except Exception as exc:  # noqa: BLE001
+                  fail(f"cannot parse Info.plist: {exc}")
+          if not isinstance(info, dict):
+              fail("Info.plist root is not a dictionary")
+              info = {}
+
+          def check_info(key, expected=None, prefix=None):
+              value = info.get(key)
+              if value is None:
+                  fail(f"Info.plist missing {key}")
+                  return
+              if expected is not None and str(value) != expected:
+                  fail(f"Info.plist {key}={value!r}, expected {expected!r}")
+              if prefix is not None and not str(value).startswith(prefix):
+                  fail(f"Info.plist {key}={value!r}, expected prefix {prefix!r}")
+
+          check_info("CFBundlePackageType", expected="APPL")
+          check_info("CFBundleExecutable", expected="Runner")
+          check_info("CFBundleIdentifier", expected="me.chitsanfei.chisa")
+          check_info("DTPlatformName", expected="iphoneos")
+          check_info("DTSDKName", prefix="iphoneos")
+          check_info("MinimumOSVersion")
+          if info.get("MinimumOSVersion") is not None:
+              try:
+                  if int(str(info["MinimumOSVersion"]).split(".")[0]) < 15:
+                      fail(f"Info.plist MinimumOSVersion={info['MinimumOSVersion']!r} is below iOS 15")
+              except ValueError:
+                  fail(f"Info.plist MinimumOSVersion={info['MinimumOSVersion']!r} is not numeric")
+          supported = info.get("CFBundleSupportedPlatforms")
+          if supported is not None and "iPhoneOS" not in supported:
+              fail(f"Info.plist CFBundleSupportedPlatforms={supported!r}, expected iPhoneOS")
+
+          # 3) 禁止出现任何签名 / 描述文件产物。
+          forbidden = {"_CodeSignature", "CodeResources", "embedded.mobileprovision", "SC_Info"}
+          for root, dirs, files in os.walk(app_path, followlinks=False):
+              for name in dirs + files:
+                  if name in forbidden or name.endswith(".mobileprovision") or name.endswith(".xcent"):
+                      rel = os.path.relpath(os.path.join(root, name), app_path)
+                      fail(f"signature/provisioning artifact present: {rel}")
+
+          # 4) 符号链接不能逃逸出 .app 或指向缺失目标。
+          real_app = os.path.realpath(app_path)
+          for root, dirs, files in os.walk(app_path, followlinks=False):
+              for name in dirs + files:
+                  path = os.path.join(root, name)
+                  if os.path.islink(path):
+                      target = os.path.realpath(path)
+                      rel = os.path.relpath(path, app_path)
+                      if target != real_app and not target.startswith(real_app + os.sep):
+                          fail(f"symlink escapes app bundle: {rel} -> {os.readlink(path)}")
+                      if not os.path.exists(path):
+                          fail(f"broken symlink in app bundle: {rel} -> {os.readlink(path)}")
+
+          # 5) 扫描整包所有 Mach-O（含独立 dylib、嵌套可执行文件、Framework 内部二进制）：
+          #    必须全部为 arm64、iOS 设备平台（非模拟器）、无 LC_CODE_SIGNATURE。
+          try:
+              macho_entries = macho.scan(app_path)
+          except macho.MachOError as exc:
+              fail(f"Mach-O scan failed: {exc}")
+              macho_entries = []
+          if not macho_entries:
+              fail("no Mach-O binaries found in app bundle")
+
+          runner_seen = False
+          dylib_files = []
+          nested_execs = []
+          for rel, slices in macho_entries:
+              if rel == "Runner":
+                  runner_seen = True
+              if rel.startswith("Frameworks/") and rel.endswith(".dylib"):
+                  dylib_files.append(rel)
+              for idx, sl in enumerate(slices):
+                  tag = f"{rel}[slice {idx}]" if len(slices) > 1 else rel
+                  if rel == "Runner" and sl["filetype"] != macho.MH_EXECUTE:
+                      fail(f"{tag}: filetype={sl['filetype']}, expected MH_EXECUTE ({macho.MH_EXECUTE})")
+                  if sl["filetype"] == macho.MH_EXECUTE and rel != "Runner":
+                      nested_execs.append(rel)
+                  if sl["cputype"] != macho.CPU_TYPE_ARM64:
+                      fail(f"{tag}: cputype=0x{sl['cputype']:08x}, expected arm64 (0x{macho.CPU_TYPE_ARM64:08x})")
+                  if not sl["platforms"]:
+                      fail(f"{tag}: no iOS platform load command")
+                  for plat in sl["platforms"]:
+                      if plat != macho.PLATFORM_IOS:
+                          fail(f"{tag}: platform={plat}, expected iOS device platform {macho.PLATFORM_IOS}")
+                  if sl["has_codesig"]:
+                      fail(f"{tag}: contains LC_CODE_SIGNATURE (expected unsigned Mach-O)")
+              print(f"Mach-O {rel}: slices={len(slices)} filetype={slices[0]['filetype']} platform={sorted(set(slices[0]['platforms']))}")
+
+          if not runner_seen:
+              fail("Runner executable missing from Mach-O scan")
+          frameworks_dir = os.path.join(app_path, "Frameworks")
+          parsed = {rel: slices for rel, slices in macho_entries}
+          if not os.path.isdir(frameworks_dir):
+              fail("Runner.app/Frameworks directory missing")
+          else:
+              for required in ("App.framework/App", "Flutter.framework/Flutter"):
+                  rel = f"Frameworks/{required}"
+                  if not os.path.isfile(os.path.join(frameworks_dir, required)):
+                      fail(f"required framework binary missing: {rel}")
+                      continue
+                  # 文件存在不等于它是合法 Mach-O：必须确实被扫描器解析为设备 Mach-O。
+                  # 魔数损坏会被 scan() 跳过，截断/损坏的加载命令会让 scan() 抛 MachOError，两者都在此失败。
+                  if rel not in parsed:
+                      fail(f"required framework binary was not parsed as Mach-O: {rel}")
+                      continue
+                  ok_framework = True
+                  for idx, sl in enumerate(parsed[rel]):
+                      tag = f"{rel}[slice {idx}]" if len(parsed[rel]) > 1 else rel
+                      if sl["filetype"] != macho.MH_DYLIB:
+                          fail(f"{tag}: filetype={sl['filetype']}, expected MH_DYLIB ({macho.MH_DYLIB})")
+                          ok_framework = False
+                      if (sl["cputype"] != macho.CPU_TYPE_ARM64 or not sl["platforms"]
+                              or any(plat != macho.PLATFORM_IOS for plat in sl["platforms"])
+                              or sl["has_codesig"]):
+                          ok_framework = False
+                  if ok_framework:
+                      print(f"Verified required framework device Mach-O: {rel}")
+          if dylib_files:
+              print(f"Checked standalone dylibs: {', '.join(sorted(dylib_files))}")
+          if nested_execs:
+              print(f"Checked nested executables: {', '.join(sorted(set(nested_execs)))}")
+
+          if errors:
+              for item in errors:
+                  print(f"ERROR: {item}")
+              sys.exit(1)
+          print(f"OK IPA structure/device/arch/unsigned checks passed: {ipa_path}")
+          PY
+          if codesign -dv --verbose=2 "$EXTRACTED" >/dev/null 2>&1; then
+            echo "::error::Runner.app unexpectedly has a code signature"
+            exit 1
+          fi
+          # 再让 macOS 的 codesign 对最终 IPA 内每个 Mach-O 逐个确认未签名。
+          MACHO_LIST="$WORK/macho-files.txt"
+          python3 "$WORK/macho.py" list "$EXTRACTED" > "$MACHO_LIST"
+          while IFS= read -r rel; do
+            if [ -z "$rel" ]; then
+              continue
+            fi
+            if codesign -dv --verbose=2 "$EXTRACTED/$rel" >/dev/null 2>&1; then
+              echo "::error::$rel unexpectedly has a code signature"
+              exit 1
+            fi
+          done < "$MACHO_LIST"
+          size="$(wc -c < "$IPA" | tr -d ' ')"
+          echo "OK unsigned device IPA: $IPA size=$size"
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: chisa-ios-ipa
+          path: build/ios/ipa/chisa-ios-release-unsigned.ipa
+          if-no-files-found: error

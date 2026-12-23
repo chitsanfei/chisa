@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">chisa 視聴</string>
+    <string name="widget_continue_title">続きを視聴</string>
+    <string name="widget_recent_title">最近の更新</string>
+    <string name="widget_continue_empty">未視聴の作品はありません</string>
+    <string name="widget_recent_empty">chisa を開いて更新を同期</string>
+    <string name="widget_progress">%1$d%% 視聴済み</string>
+</resources>
