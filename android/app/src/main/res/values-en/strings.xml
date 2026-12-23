@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">chisa Watch</string>
+    <string name="widget_continue_title">Continue watching</string>
+    <string name="widget_recent_title">Recently updated</string>
+    <string name="widget_continue_empty">Nothing in progress</string>
+    <string name="widget_recent_empty">Open chisa to sync updates</string>
+    <string name="widget_progress">%1$d%% watched</string>
+</resources>
