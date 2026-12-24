@@ -59,6 +59,29 @@ void main() {
     expect(find.text('home-page'), findsOneWidget);
   });
 
+  testWidgets('Android 系统预测返回进行中：边缘拖动不重复触发返回', (tester) async {
+    await tester.pumpWidget(_testApp(TargetPlatform.android));
+    await _openSecond(tester);
+
+    final route =
+        ModalRoute.of(tester.element(find.text('second-page'))) as PageRoute<void>;
+    route.handleStartBackGesture();
+    await tester.pump();
+    expect(route.popGestureInProgress, isTrue);
+
+    // 系统预测返回手势进行中，左边缘再拖动不应启动第二套返回。
+    await tester.dragFrom(const Offset(5, 300), const Offset(220, 0));
+    await tester.pump();
+    expect(find.text('second-page'), findsOneWidget);
+    expect(route.popGestureInProgress, isTrue);
+
+    // 系统手势提交后只退一层。
+    route.handleCommitBackGesture();
+    await tester.pumpAndSettle();
+    expect(find.text('second-page'), findsNothing);
+    expect(find.text('home-page'), findsOneWidget);
+  });
+
   testWidgets('横向列表与嵌套路由：列表拖动不误退，连续返回逐层出栈', (tester) async {
     await tester.pumpWidget(_testApp(TargetPlatform.android));
     await _openSecond(tester);
