@@ -340,12 +340,15 @@ Widget _pushedPlayerApp({required TargetPlatform target}) {
 }
 
 Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
-  for (var i = 0; i < 60 && !condition(); i++) {
+  // fake async 不会推进真实 IO（截图落盘/删除）与事件订阅取消，
+  // 每轮在真实事件循环里留一小段时间；慢速 CI 上不能只让出 0ms。
+  final deadline = DateTime.now().add(const Duration(seconds: 8));
+  for (var i = 0; i < 160 && !condition() && DateTime.now().isBefore(deadline); i++) {
     await tester.pump(const Duration(milliseconds: 50));
     if (!condition()) {
-      // VideoPlayerController.dispose 会等待事件订阅取消与平台释放；
-      // fake async 中这些 future 需要在真实事件循环里推进一次。
-      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
     }
   }
   expect(condition(), isTrue);
