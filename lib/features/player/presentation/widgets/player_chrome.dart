@@ -32,6 +32,7 @@ class PlayerChrome extends StatelessWidget {
     this.outroSkipSeconds = 0,
     this.onSkipIntro,
     this.onSkipOutro,
+    this.onScreenshot,
   });
 
   final ValueListenable<VideoPlayerValue> valueListenable;
@@ -55,6 +56,7 @@ class PlayerChrome extends StatelessWidget {
   final int outroSkipSeconds;
   final VoidCallback? onSkipIntro;
   final VoidCallback? onSkipOutro;
+  final VoidCallback? onScreenshot;
 
   static const List<double> speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -292,6 +294,16 @@ class PlayerChrome extends StatelessWidget {
                                 color: Colors.white.withValues(alpha: 0.55),
                               ),
                             ),
+                          if (onScreenshot != null) ...[
+                            const SizedBox(width: 8),
+                            PlayerRoundButton(
+                              key: const Key('player-screenshot'),
+                              icon: Icons.photo_camera_outlined,
+                              semanticLabel: strings.screenshot,
+                              onTap: onScreenshot!,
+                              size: 34,
+                            ),
+                          ],
                         ],
                       ),
                     ],
@@ -316,7 +328,7 @@ class _SpeedMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     return PopupMenuButton<double>(
       color: const Color(0xFF1A1720),
-      tooltip: '播放速度',
+      tooltip: AppStrings.of(context).playbackSpeed,
       initialValue: speed,
       onSelected: onSelected,
       itemBuilder: (context) => [
@@ -352,7 +364,7 @@ class _QualityMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     return PopupMenuButton<StreamSource>(
       color: const Color(0xFF1A1720),
-      tooltip: '清晰度',
+      tooltip: AppStrings.of(context).qualityLabel,
       onSelected: onSelected,
       itemBuilder: (context) => [
         for (final item in sources)
@@ -449,16 +461,20 @@ class PlayerRoundButton extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.size = 38,
+    this.semanticLabel,
   });
 
   final IconData icon;
   final VoidCallback onTap;
   final double size;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     return Pressable(
       onTap: onTap,
+      semanticLabel: semanticLabel,
+      excludeChildSemantics: semanticLabel != null,
       child: Container(
         width: size,
         height: size,

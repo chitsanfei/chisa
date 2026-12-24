@@ -10,7 +10,7 @@ import '../../../data/providers/download_providers.dart';
 import '../../../data/providers/storage_usage_providers.dart';
 import '../../../domain/entities/download_entry.dart';
 import '../../../shared/widgets/ambient_background.dart';
-import '../../../shared/widgets/circle_icon_button.dart';
+import '../../../shared/widgets/page_title.dart';
 import 'download_tile.dart';
 
 /// 下载与离线缓存管理：存储占用、缓存清理、已完成批量清理与单项管理。
@@ -47,53 +47,26 @@ class DownloadManagerPage extends ConsumerWidget {
           SafeArea(
             bottom: false,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                10,
+                16,
+                subpageBottomPadding(context),
+              ),
               physics: const BouncingScrollPhysics(
                 parent: AlwaysScrollableScrollPhysics(),
               ),
               children: [
-                Row(
-                  children: [
-                    CircleIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      semanticLabel: strings.downloadsManagerTitle,
-                      onTap: () {
-                        if (context.canPop()) {
-                          context.pop();
-                        } else {
-                          context.go('/library');
-                        }
-                      },
-                      size: 40,
-                      background: colors.cardSurface,
-                      border: colors.cardBorder,
-                      foreground: colors.textPrimary,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.downloadsManagerTitle,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            strings.downloadsManagerHint,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: colors.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                SubpageHeader(
+                  title: strings.downloadsManagerTitle,
+                  subtitle: strings.downloadsManagerHint,
+                  onBack: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go('/library');
+                    }
+                  },
                 ),
                 const SizedBox(height: 18),
                 Text(

@@ -43,6 +43,7 @@ class PlayerGestureOverlay extends StatelessWidget {
     this.outroSkipSeconds = 0,
     this.onSkipIntro,
     this.onSkipOutro,
+    this.onScreenshot,
     this.hintText,
     this.hintIcon = Icons.fast_forward_rounded,
     this.hintAlignment = Alignment.center,
@@ -81,6 +82,7 @@ class PlayerGestureOverlay extends StatelessWidget {
   final int outroSkipSeconds;
   final VoidCallback? onSkipIntro;
   final VoidCallback? onSkipOutro;
+  final VoidCallback? onScreenshot;
   final String? hintText;
   final IconData hintIcon;
   final Alignment hintAlignment;
@@ -155,6 +157,7 @@ class PlayerGestureOverlay extends StatelessWidget {
                   outroSkipSeconds: outroSkipSeconds,
                   onSkipIntro: onSkipIntro,
                   onSkipOutro: onSkipOutro,
+                  onScreenshot: onScreenshot,
                 ),
               ),
             ),

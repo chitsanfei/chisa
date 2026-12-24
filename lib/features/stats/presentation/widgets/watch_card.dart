@@ -125,10 +125,7 @@ class WatchCard extends StatelessWidget {
               ),
               const Spacer(),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: colors.accent.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(999),
@@ -190,7 +187,9 @@ class WatchCard extends StatelessWidget {
                         child: FractionallySizedBox(
                           heightFactor: maxDay <= 0
                               ? 0.08
-                              : (day.seconds / maxDay).clamp(0.08, 1.0).toDouble(),
+                              : (day.seconds / maxDay)
+                                    .clamp(0.08, 1.0)
+                                    .toDouble(),
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(4),
@@ -348,11 +347,7 @@ class _CategoryBar extends StatelessWidget {
 
 String _rangeLabel(DateTime weekStart) {
   String two(int value) => value.toString().padLeft(2, '0');
-  final end = DateTime(
-    weekStart.year,
-    weekStart.month,
-    weekStart.day + 6,
-  );
+  final end = DateTime(weekStart.year, weekStart.month, weekStart.day + 6);
   return '${two(weekStart.month)}.${two(weekStart.day)} – '
       '${two(end.month)}.${two(end.day)}';
 }

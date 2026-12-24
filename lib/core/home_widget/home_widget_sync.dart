@@ -16,7 +16,7 @@ abstract interface class HomeWidgetBridge {
 
 class MethodChannelHomeWidgetBridge implements HomeWidgetBridge {
   const MethodChannelHomeWidgetBridge({
-    this.channel = const MethodChannel('me.chitsanfei.chisa/widget'),
+    this.channel = const MethodChannel('world.shizuku.chisa/widget'),
   });
 
   final MethodChannel channel;

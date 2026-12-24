@@ -1,4 +1,4 @@
-package me.chitsanfei.chisa
+package world.shizuku.chisa
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager

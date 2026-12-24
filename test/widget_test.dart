@@ -9,6 +9,7 @@ import 'package:chisa/data/repositories/local_favorite_repository.dart';
 import 'package:chisa/data/repositories/mock_home_repository.dart';
 import 'package:chisa/features/age_gate/age_gate_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/widgets.dart' show Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/memory_key_value_store.dart';
@@ -38,6 +39,12 @@ void main() {
 
     expect(find.text('chisa'), findsOneWidget);
     expect(find.text('首頁'), findsOneWidget);
+    // 底部导航占位后首屏更矮，先滚动到第一条泳道再断言。
+    await tester.drag(
+      find.byType(Scrollable).first,
+      const Offset(0, -160),
+    );
+    await tester.pumpAndSettle();
     // mock 自带的继续观看泳道不直接展示（头图按钮仍可能写「继续观看」）。
     expect(find.text('本周热门'), findsOneWidget);
   });

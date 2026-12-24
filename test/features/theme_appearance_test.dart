@@ -139,6 +139,8 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.person_outline_rounded));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-entry')));
+    await tester.pumpAndSettle();
 
     final amoledFinder = find.byKey(const ValueKey('amoled-theme-switch'));
     final dynamicFinder = find.byKey(const ValueKey('dynamic-color-switch'));

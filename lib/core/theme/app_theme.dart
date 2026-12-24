@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../navigation/chisa_page_transitions.dart';
 import 'app_colors.dart';
 import 'dynamic_color.dart';
 
@@ -57,12 +58,12 @@ abstract final class AppTheme {
       extensions: [colors],
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: _ChisaPageTransitionsBuilder(),
+          TargetPlatform.android: ChisaAndroidPageTransitionsBuilder(),
           TargetPlatform.fuchsia: _ChisaPageTransitionsBuilder(),
           TargetPlatform.linux: _ChisaPageTransitionsBuilder(),
           TargetPlatform.windows: _ChisaPageTransitionsBuilder(),
-          TargetPlatform.iOS: _ChisaPageTransitionsBuilder(),
-          TargetPlatform.macOS: _ChisaPageTransitionsBuilder(),
+          TargetPlatform.iOS: chisaCupertinoPageTransitionsBuilder,
+          TargetPlatform.macOS: chisaCupertinoPageTransitionsBuilder,
         },
       ),
     );

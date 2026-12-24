@@ -201,6 +201,23 @@ class AppStrings {
   String get watchStatsSharePrefix => _t('watchStatsSharePrefix');
   String get watchStatsShareGenrePrefix => _t('watchStatsShareGenrePrefix');
   String get loading => _t('loading');
+  String get settingsTitle => _t('settingsTitle');
+  String get settingsHint => _t('settingsHint');
+  String get localCacheTitle => _t('localCacheTitle');
+  String get localCacheHint => _t('localCacheHint');
+  String get storageManageSection => _t('storageManageSection');
+  String get screenshot => _t('screenshot');
+  String get screenshotSaving => _t('screenshotSaving');
+  String get screenshotSaved => _t('screenshotSaved');
+  String get screenshotPermissionDenied => _t('screenshotPermissionDenied');
+  String get screenshotUnsupported => _t('screenshotUnsupported');
+  String get screenshotFailed => _t('screenshotFailed');
+  String get brightnessGesture => _t('brightnessGesture');
+  String get volumeGesture => _t('volumeGesture');
+  String get holdSpeedHint => _t('holdSpeedHint');
+  String get playbackSpeed => _t('playbackSpeed');
+  String get qualityLabel => _t('qualityLabel');
+  String get qualitySwitchFailed => _t('qualitySwitchFailed');
 
   String get downloadNotificationTitle => _t('downloadNotificationTitle');
   String get downloadQueuedStatus => _t('downloadQueuedStatus');
@@ -210,6 +227,12 @@ class AppStrings {
     AppLanguage.zhHant => '下載中 $percent%',
     AppLanguage.en => 'Downloading $percent%',
     AppLanguage.ja => 'ダウンロード中 $percent%',
+  };
+
+  String localCacheUsed(String size) => switch (language) {
+    AppLanguage.zhHant => '已用 $size',
+    AppLanguage.en => '$size used',
+    AppLanguage.ja => '$size 使用中',
   };
 
   String filmsCount(int count) => switch (language) {
@@ -338,6 +361,23 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
 }
 
 const _zhHant = <String, String>{
+  'settingsTitle': '設定',
+  'settingsHint': '外觀、播放與語言',
+  'localCacheTitle': '本地快取',
+  'localCacheHint': '快取、離線下載與儲存空間',
+  'storageManageSection': '管理',
+  'screenshot': '截圖',
+  'screenshotSaving': '正在儲存畫格…',
+  'screenshotSaved': '已儲存到相簿',
+  'screenshotPermissionDenied': '需要相簿權限才能儲存截圖',
+  'screenshotUnsupported': '此來源或平台暫不支援截圖',
+  'screenshotFailed': '截圖失敗，請稍後再試',
+  'brightnessGesture': '亮度',
+  'volumeGesture': '音量',
+  'holdSpeedHint': '2x 倍速播放中',
+  'playbackSpeed': '播放速度',
+  'qualityLabel': '清晰度',
+  'qualitySwitchFailed': '切換清晰度失敗，已保持目前播放',
   'homeTab': '首頁',
   'discoverTab': '發現',
   'libraryTab': '收藏',
@@ -488,6 +528,25 @@ const _zhHant = <String, String>{
 };
 
 const _en = <String, String>{
+  'settingsTitle': 'Settings',
+  'settingsHint': 'Appearance, playback & language',
+  'localCacheTitle': 'Local cache',
+  'localCacheHint': 'Cache, offline downloads & storage',
+  'storageManageSection': 'Manage',
+  'screenshot': 'Screenshot',
+  'screenshotSaving': 'Saving frame…',
+  'screenshotSaved': 'Saved to Photos',
+  'screenshotPermissionDenied':
+      'Photo library permission is required to save screenshots',
+  'screenshotUnsupported':
+      'Screenshot is not available for this source or platform',
+  'screenshotFailed': 'Couldn’t save the screenshot. Try again later',
+  'brightnessGesture': 'Brightness',
+  'volumeGesture': 'Volume',
+  'holdSpeedHint': 'Playing at 2× speed',
+  'playbackSpeed': 'Playback speed',
+  'qualityLabel': 'Quality',
+  'qualitySwitchFailed': 'Couldn’t switch quality. Keeping current playback',
   'homeTab': 'Home',
   'discoverTab': 'Discover',
   'libraryTab': 'Favorites',
@@ -640,6 +699,23 @@ const _en = <String, String>{
 };
 
 const _ja = <String, String>{
+  'settingsTitle': '設定',
+  'settingsHint': '外観・再生・言語',
+  'localCacheTitle': 'ローカルキャッシュ',
+  'localCacheHint': 'キャッシュ・オフライン保存・ストレージ',
+  'storageManageSection': '管理',
+  'screenshot': 'スクリーンショット',
+  'screenshotSaving': 'フレームを保存中…',
+  'screenshotSaved': 'フォトライブラリに保存しました',
+  'screenshotPermissionDenied': '保存するには写真へのアクセス許可が必要です',
+  'screenshotUnsupported': 'この再生元または環境ではスクリーンショットを利用できません',
+  'screenshotFailed': 'スクリーンショットを保存できませんでした',
+  'brightnessGesture': '明るさ',
+  'volumeGesture': '音量',
+  'holdSpeedHint': '2倍速で再生中',
+  'playbackSpeed': '再生速度',
+  'qualityLabel': '画質',
+  'qualitySwitchFailed': '画質を切り替えられませんでした。現在の再生を続けます',
   'homeTab': 'ホーム',
   'discoverTab': '発見',
   'libraryTab': 'お気に入り',

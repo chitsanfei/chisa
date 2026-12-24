@@ -15,8 +15,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../data/providers/watch_stats_providers.dart';
 import '../../../domain/entities/watch_stats.dart';
 import '../../../shared/widgets/ambient_background.dart';
-import '../../../shared/widgets/circle_icon_button.dart';
 import '../../../shared/widgets/pressable.dart';
+import '../../../shared/widgets/page_title.dart';
 import 'widgets/watch_card.dart';
 
 /// 观看统计页：本周观看时长、类型分布与可分享观影卡片。
@@ -88,53 +88,26 @@ class _WatchStatsPageState extends ConsumerState<WatchStatsPage> {
           SafeArea(
             bottom: false,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                10,
+                16,
+                subpageBottomPadding(context),
+              ),
               physics: const BouncingScrollPhysics(
                 parent: AlwaysScrollableScrollPhysics(),
               ),
               children: [
-                Row(
-                  children: [
-                    CircleIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      semanticLabel: strings.watchStatsTitle,
-                      onTap: () {
-                        if (context.canPop()) {
-                          context.pop();
-                        } else {
-                          context.go('/profile');
-                        }
-                      },
-                      size: 40,
-                      background: colors.cardSurface,
-                      border: colors.cardBorder,
-                      foreground: colors.textPrimary,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.watchStatsTitle,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            strings.watchStatsHint,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: colors.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                SubpageHeader(
+                  title: strings.watchStatsTitle,
+                  subtitle: strings.watchStatsHint,
+                  onBack: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go('/profile');
+                    }
+                  },
                 ),
                 const SizedBox(height: 18),
                 if (snapshot.isEmpty)
@@ -188,11 +161,7 @@ class _WeekSummary extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.bar_chart_rounded,
-                size: 16,
-                color: colors.accentSoft,
-              ),
+              Icon(Icons.bar_chart_rounded, size: 16, color: colors.accentSoft),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -406,10 +375,7 @@ class _EmptyStats extends StatelessWidget {
           Text(
             strings.watchStatsEmptyTitle,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(

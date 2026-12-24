@@ -599,7 +599,7 @@ jobs:
 
           check_info("CFBundlePackageType", expected="APPL")
           check_info("CFBundleExecutable", expected="Runner")
-          check_info("CFBundleIdentifier", expected="me.chitsanfei.chisa")
+          check_info("CFBundleIdentifier", expected="world.shizuku.chisa")
           check_info("DTPlatformName", expected="iphoneos")
           check_info("DTSDKName", prefix="iphoneos")
           check_info("MinimumOSVersion")
