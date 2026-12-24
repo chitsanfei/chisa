@@ -20,6 +20,7 @@ import '../../../shared/widgets/skeleton.dart';
 import '../../cloudflare/cloudflare_verifier.dart';
 import '../application/discover_search_notifier.dart';
 import '../application/hot_ranking_provider.dart';
+import '../../../shared/widgets/page_title.dart';
 import '../application/search_history_notifier.dart';
 
 class DiscoverPage extends ConsumerStatefulWidget {
@@ -187,15 +188,8 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                 child: Row(
                   children: [
-                    Text(
-                      strings.discoverTitle,
-                      style: const TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.8,
-                      ),
-                    ),
-                    const Spacer(),
+                    Expanded(child: PageTitle(strings.discoverTitle)),
+                    const SizedBox(width: 8),
                     GlassPill(
                       label: strings.refresh,
                       icon: Icons.refresh_rounded,
@@ -391,7 +385,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
             ),
             SliverToBoxAdapter(
               child: SizedBox(
-                height: 120 + MediaQuery.paddingOf(context).bottom,
+                height: 28,
               ),
             ),
           ],

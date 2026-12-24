@@ -13,6 +13,7 @@ import '../../../domain/entities/watch_history_entry.dart';
 import '../../../shared/widgets/glass_pill.dart';
 import '../../downloads/presentation/download_tile.dart';
 import 'widgets/library_states.dart';
+import '../../../shared/widgets/page_title.dart';
 import 'widgets/library_tiles.dart';
 
 /// 收藏与观看历史：只读本地快照，不请求网络。
@@ -53,15 +54,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    strings.libraryTitle,
-                    style: const TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.8,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
+                  PageTitle(strings.libraryTitle),
+                  const SizedBox(height: 4),
                   Text(
                     strings.librarySubtitle,
                     style: TextStyle(
@@ -129,9 +123,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
             _buildDownloads(context, downloads)
           else
             _buildFavorites(context, favorites),
-          SliverToBoxAdapter(
-            child: SizedBox(height: 120 + MediaQuery.paddingOf(context).bottom),
-          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 28)),
         ],
       ),
     );

@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 玻璃的 L3 边缘高光：一圈渐变描边 + 顶部一道更细的镜面光。
+/// 玻璃的 L3 边缘高光：只用**一圈**渐变描边。
 ///
-/// shader 不可用时（如 web），这一层就是玻璃「像玻璃」的主要来源。
+/// 之前在上沿内侧又画了一道 0.7px 镜面光，和主描边叠成两条平行细线（双层
+/// 边框）。现在把上沿高光合并进同一条渐变描边里，任何主题/缩放下都只有
+/// 一条干净的玻璃边；shader 不可用时（如 web）这一层仍是玻璃轮廓的来源。
 class GlassRimPainter extends CustomPainter {
   const GlassRimPainter({
     required this.borderRadius,
@@ -41,30 +43,13 @@ class GlassRimPainter extends CustomPainter {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          highlight.withValues(alpha: 0.42 * k),
-          highlight.withValues(alpha: 0.05),
+          highlight.withValues(alpha: 0.46 * k),
+          highlight.withValues(alpha: 0.06),
           highlight.withValues(alpha: 0.20 * k),
         ],
         stops: const [0.0, 0.55, 1.0],
       ).createShader(rect);
     canvas.drawRRect(rrect, stroke);
-
-    // 顶部内侧的镜面高光，向下淡出。
-    final inner = borderRadius
-        .toRRect(rect.deflate(strokeWidth + 1.2))
-        .deflate(0.35);
-    final highlightPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.7
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.center,
-        colors: [
-          highlight.withValues(alpha: 0.30 * k),
-          highlight.withValues(alpha: 0),
-        ],
-      ).createShader(rect);
-    canvas.drawRRect(inner, highlightPaint);
   }
 
   @override

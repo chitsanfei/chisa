@@ -7,6 +7,24 @@ import '../../core/i18n/app_strings.dart';
 import '../../core/motion/app_motion.dart';
 import '../../core/theme/app_colors.dart';
 
+/// 悬浮导航胶囊自身高度：内边距 6×2 + 内容 56。
+const double kGlassNavBarHeight = 68;
+
+/// 导航条距离屏幕底边的最小安全间距。
+const double kGlassNavBarBottomGap = 10;
+
+/// 悬浮导航（含底部安全区与呼吸间距）会占用的高度。
+///
+/// Tab 页面的内容区按这个高度让位，列表底部不会再被玻璃胶囊压住；
+/// 下载进度横幅也用它定位在导航条上方。
+double glassNavBarClearance(BuildContext context) {
+  final bottomInset = MediaQuery.paddingOf(context).bottom;
+  final safeBottom = bottomInset > kGlassNavBarBottomGap
+      ? bottomInset
+      : kGlassNavBarBottomGap;
+  return kGlassNavBarHeight + safeBottom + 8;
+}
+
 /// 底部悬浮玻璃胶囊导航。整条只做一次 backdrop。
 class GlassNavBar extends StatelessWidget {
   const GlassNavBar({

@@ -45,7 +45,7 @@ abstract interface class DynamicColorSource {
 
 class MethodChannelDynamicColorSource implements DynamicColorSource {
   const MethodChannelDynamicColorSource({
-    this.channel = const MethodChannel('me.chitsanfei.chisa/dynamic_colors'),
+    this.channel = const MethodChannel('world.shizuku.chisa/dynamic_colors'),
   });
 
   final MethodChannel channel;

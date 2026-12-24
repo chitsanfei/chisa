@@ -10,8 +10,8 @@ import '../../../core/glass/glass_tokens.dart';
 import '../../../core/i18n/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/ambient_background.dart';
-import '../../../shared/widgets/circle_icon_button.dart';
 import '../../../shared/widgets/icon_plate.dart';
+import '../../../shared/widgets/page_title.dart';
 import '../../../shared/widgets/pressable.dart';
 
 /// 关于页：版本信息、源码仓库、开源授权与手动检查更新。
@@ -76,53 +76,26 @@ class _AboutPageState extends ConsumerState<AboutPage> {
           SafeArea(
             bottom: false,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                10,
+                16,
+                subpageBottomPadding(context),
+              ),
               physics: const BouncingScrollPhysics(
                 parent: AlwaysScrollableScrollPhysics(),
               ),
               children: [
-                Row(
-                  children: [
-                    CircleIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      semanticLabel: strings.aboutTitle,
-                      onTap: () {
-                        if (context.canPop()) {
-                          context.pop();
-                        } else {
-                          context.go('/profile');
-                        }
-                      },
-                      size: 40,
-                      background: colors.cardSurface,
-                      border: colors.cardBorder,
-                      foreground: colors.textPrimary,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.aboutTitle,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            strings.aboutHint,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: colors.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                SubpageHeader(
+                  title: strings.aboutTitle,
+                  subtitle: strings.aboutHint,
+                  onBack: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go('/profile');
+                    }
+                  },
                 ),
                 const SizedBox(height: 20),
                 GlassSurface(

@@ -8,6 +8,8 @@ import '../features/home/presentation/home_page.dart';
 import '../features/library/presentation/library_page.dart';
 import '../features/player/presentation/player_page.dart';
 import '../features/profile/presentation/profile_page.dart';
+import '../features/profile/presentation/profile_settings_page.dart';
+import '../features/profile/presentation/profile_storage_page.dart';
 import '../features/stats/presentation/watch_stats_page.dart';
 import 'app_shell.dart';
 import 'navigator_key.dart';
@@ -73,6 +75,16 @@ final GoRouter appRouter = GoRouter(
             GoRoute(
               path: '/profile',
               builder: (context, state) => const ProfilePage(),
+              routes: [
+                GoRoute(
+                  path: 'settings',
+                  builder: (context, state) => const ProfileSettingsPage(),
+                ),
+                GoRoute(
+                  path: 'storage',
+                  builder: (context, state) => const ProfileStoragePage(),
+                ),
+              ],
             ),
           ],
         ),

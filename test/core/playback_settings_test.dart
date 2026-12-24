@@ -2,7 +2,7 @@ import 'package:chisa/core/i18n/app_strings.dart';
 import 'package:chisa/core/settings/playback_settings.dart';
 import 'package:chisa/core/theme/app_theme.dart';
 import 'package:chisa/data/providers/storage_providers.dart';
-import 'package:chisa/features/profile/presentation/profile_page.dart';
+import 'package:chisa/features/profile/presentation/profile_settings_page.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -111,7 +111,7 @@ void main() {
       routes: [
         GoRoute(
           path: '/profile',
-          builder: (context, state) => const Scaffold(body: ProfilePage()),
+          builder: (context, state) => const ProfileSettingsPage(),
         ),
       ],
     );

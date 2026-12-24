@@ -10,7 +10,7 @@
 | 项 | 当前值 | 来源 | 状态 |
 | --- | --- | --- | --- |
 | 最低系统 | iOS 15.0 | `ios/Podfile`、`ios/Runner.xcodeproj/project.pbxproj` | 已核对；未构建 |
-| Bundle ID | `me.chitsanfei.chisa` | `project.pbxproj` 的 `PRODUCT_BUNDLE_IDENTIFIER` | 已核对 |
+| Bundle ID | `world.shizuku.chisa` | `project.pbxproj` 的 `PRODUCT_BUNDLE_IDENTIFIER` | 已核对 |
 | 设备族 | iPhone + iPad（`TARGETED_DEVICE_FAMILY = "1,2"`） | `project.pbxproj` | 已核对；iPad 布局未实测 |
 | 显示名 / 包名 | `chisa` | `Info.plist` `CFBundleDisplayName` / `CFBundleName` | 已核对 |
 | 版本号 | `$(FLUTTER_BUILD_NAME)` / `$(FLUTTER_BUILD_NUMBER)` | `Info.plist` + `pubspec.yaml` `0.1.0+1` | 已核对 |

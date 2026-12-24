@@ -1,4 +1,4 @@
-package me.chitsanfei.chisa
+package world.shizuku.chisa
 
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
@@ -59,7 +59,7 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
-        private const val WIDGET_CHANNEL = "me.chitsanfei.chisa/widget"
-        private const val DYNAMIC_COLOR_CHANNEL = "me.chitsanfei.chisa/dynamic_colors"
+        private const val WIDGET_CHANNEL = "world.shizuku.chisa/widget"
+        private const val DYNAMIC_COLOR_CHANNEL = "world.shizuku.chisa/dynamic_colors"
     }
 }

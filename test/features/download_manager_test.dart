@@ -18,6 +18,7 @@ import 'package:chisa/domain/repositories/detail_repository.dart';
 import 'package:chisa/features/downloads/presentation/download_manager_page.dart';
 import 'package:chisa/features/library/presentation/library_page.dart';
 import 'package:chisa/features/profile/presentation/profile_page.dart';
+import 'package:chisa/features/profile/presentation/profile_storage_page.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:dio/dio.dart';
@@ -244,6 +245,10 @@ void main() {
           builder: (context, state) => const Scaffold(body: ProfilePage()),
         ),
         GoRoute(
+          path: '/profile/storage',
+          builder: (context, state) => const ProfileStoragePage(),
+        ),
+        GoRoute(
           path: '/downloads',
           builder: (context, state) => const DownloadManagerPage(),
         ),
@@ -263,6 +268,8 @@ void main() {
     expect(find.byType(DownloadManagerPage), findsOneWidget);
 
     router.go('/profile');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('storage-entry')));
     await tester.pumpAndSettle();
     final profileManage = find.byKey(const Key('profile-manage-downloads'));
     await tester.scrollUntilVisible(

@@ -30,6 +30,8 @@ void main() {
 
     await tester.tap(find.text('我的'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-entry')));
+    await tester.pumpAndSettle();
     expect(find.text('語言'), findsWidgets);
 
     await tester.tap(find.text('English'));

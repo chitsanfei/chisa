@@ -313,7 +313,7 @@ class _HomeContent extends StatelessWidget {
             ),
           ),
           SliverToBoxAdapter(
-            child: SizedBox(height: 120 + MediaQuery.paddingOf(context).bottom),
+            child: SizedBox(height: 28),
           ),
         ],
       ),
@@ -329,7 +329,7 @@ class _HomeLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: EdgeInsets.only(top: topInset + 86, bottom: 120),
+      padding: EdgeInsets.only(top: topInset + 86, bottom: 28),
       physics: const NeverScrollableScrollPhysics(),
       children: [
         const Padding(

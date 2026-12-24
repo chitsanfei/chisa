@@ -13,23 +13,27 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final clearance = glassNavBarClearance(context);
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBody: true,
       body: Stack(
         children: [
           const Positioned.fill(child: AmbientBackground()),
-          Positioned.fill(child: navigationShell),
+          // Tab 内容区在导航胶囊上方结束：列表滚到底部时最后一项完整可见，
+          // 不再被玻璃底栏遮住；底栏后方露出的是同一层氛围背景。
+          Positioned.fill(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: clearance),
+              child: navigationShell,
+            ),
+          ),
           Positioned(
             left: 14,
             right: 14,
-            bottom: 0,
-            child: SafeArea(
-              top: false,
-              minimum: const EdgeInsets.only(bottom: 86),
-              child: DownloadProgressBanner(
-                onTap: () => navigationShell.goBranch(2),
-              ),
+            bottom: clearance + 6,
+            child: DownloadProgressBanner(
+              onTap: () => navigationShell.goBranch(2),
             ),
           ),
           Positioned(

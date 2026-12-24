@@ -11,6 +11,7 @@ import '../../../core/observability/error_reporter.dart';
 import '../../../core/i18n/app_strings.dart';
 import '../../../core/platform/keep_awake.dart';
 import '../../../core/platform/playback_controls.dart';
+import '../../../core/player/frame_capture.dart';
 import '../../../core/settings/playback_settings.dart';
 import '../../../core/watch_stats/watch_time_tracker.dart';
 import '../../../data/providers/content_providers.dart';
@@ -29,10 +30,16 @@ import 'widgets/player_gesture_overlay.dart';
 import 'widgets/player_surface.dart';
 
 class PlayerPage extends ConsumerStatefulWidget {
-  const PlayerPage({super.key, required this.videoId, this.initialPosition});
+  const PlayerPage({
+    super.key,
+    required this.videoId,
+    this.initialPosition,
+    this.frameCapture,
+  });
 
   final String videoId;
   final Duration? initialPosition;
+  final FrameCaptureService? frameCapture;
 
   @override
   ConsumerState<PlayerPage> createState() => _PlayerPageState();
@@ -46,6 +53,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   List<StreamSource> _sources = const [];
 
   bool _loading = true;
+  bool _switchRunning = false;
+  StreamSource? _pendingSwitch;
   bool _controlsVisible = true;
   bool _fullscreen = false;
   double _speed = 1.0;
@@ -69,6 +78,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
 
   KeepAwakeController? _keepAwake;
   PlaybackControls? _playbackControls;
+  late final FrameCaptureService _frameCapture;
 
   bool _locked = false;
   bool _gestureIsBrightness = true;
@@ -87,6 +97,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _frameCapture = widget.frameCapture ?? FrameCaptureService();
     _resumeAt = widget.initialPosition;
     _speed = ref.read(playbackSettingsProvider).speed;
     _keepAwake = KeepAwakeController(ref.read(keepAwakeProvider));
@@ -354,52 +365,148 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       await controller.initialize();
       return (controller, source);
     } catch (_) {
-      await controller.dispose();
+      // 创建阶段失败时 VideoPlayerController 的 _creatingCompleter 不会完成，
+      // 直接 await dispose() 会永久挂起；异步释放即可，不阻塞错误处理。
+      unawaited(controller.dispose());
       rethrow;
     }
   }
 
+  /// 串行化画质切换：同一时间只准备/提交一个目标；切换期间的新选择覆盖为
+  /// “最后一次有效选择”，不会并发替换控制器或泄漏旧控制器。
   Future<void> _switchSource(StreamSource source) async {
-    if (source.url == _source?.url) return;
+    if (source.url == (_pendingSwitch ?? _source)?.url) return;
+    _pendingSwitch = source;
+    if (_switchRunning) return;
+    _switchRunning = true;
+    try {
+      while (_pendingSwitch != null) {
+        final next = _pendingSwitch!;
+        _pendingSwitch = null;
+        if (next.url == _source?.url) continue;
+        await _performSwitch(next);
+      }
+    } finally {
+      _switchRunning = false;
+      if (mounted &&
+          _pendingSwitch == null &&
+          _loading &&
+          (_controller?.value.isInitialized ?? false)) {
+        setState(() => _loading = false);
+      }
+    }
+  }
 
-    // 手动切换画质即视为用户的默认偏好。
-    if (source.quality > 0) {
-      ref
-          .read(playbackSettingsProvider.notifier)
-          .setPreferredQuality(source.quality);
+  Future<void> _performSwitch(StreamSource source) async {
+    final old = _controller;
+    if (old == null || !old.value.isInitialized) return;
+
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
     }
 
-    final previousSource = _source;
-    final position = _controller?.value.position ?? Duration.zero;
-    final wasPlaying = _controller?.value.isPlaying ?? false;
-    setState(() {
-      _loading = true;
-      _error = null;
-      _source = source;
-    });
-
+    VideoPlayerController? next;
+    var oldDetached = false;
+    var oldPausedByUs = false;
+    var previousWasPlaying = old.value.isPlaying;
     try {
-      final (controller, _) = await _prepare(source);
+      next = (await _prepare(source)).$1;
       if (!mounted) {
-        await controller.dispose();
+        await next.dispose();
+        return;
+      }
+      // 准备期间用户又选了别的清晰度：丢弃这次结果，不碰旧控制器。
+      if (_pendingSwitch != null) {
+        await next.dispose();
         return;
       }
 
-      final old = _controller;
-      old?.removeListener(_onPlayerTick);
-      _controller = controller;
-      controller.addListener(_onPlayerTick);
-      await controller.setPlaybackSpeed(_speed);
-      if (position > Duration.zero) {
-        await controller.seekTo(position);
+      previousWasPlaying = old.value.isPlaying;
+      final target = _clampPosition(old.value.position, next.value.duration);
+
+      // 先按旧位置落盘，再摘掉监听：避免新控制器初始化阶段触发假暂停写入 0。
+      _saveHistoryNow(force: true);
+      old.removeListener(_onPlayerTick);
+      oldDetached = true;
+      if (old.value.isPlaying) {
+        await old.pause();
+        oldPausedByUs = true;
       }
-      setState(() => _loading = false);
-      if (wasPlaying) await controller.play();
-      await old?.dispose();
-      _scheduleHide();
-    } catch (error, stack) {
-      unawaited(_controller?.pause());
       _setKeepAwake(false);
+
+      await next.setPlaybackSpeed(_speed);
+      if (target > Duration.zero) {
+        await next.seekTo(target);
+      }
+      if (previousWasPlaying) {
+        await next.play();
+      } else {
+        await next.pause();
+      }
+
+      if (!mounted) {
+        await next.dispose();
+        return;
+      }
+      if (_pendingSwitch != null) {
+        // 提交前出现更新的目标：回滚本次，交给队列继续处理最新选择。
+        await next.dispose();
+        next = null;
+        await _restoreOld(
+          old,
+          wasPausedByUs: oldPausedByUs,
+          wasPlaying: previousWasPlaying,
+        );
+        oldDetached = false;
+        return;
+      }
+
+      final committed = next;
+      next = null;
+      _controller = committed;
+      _source = source;
+      _wasPlaying = previousWasPlaying;
+      committed.addListener(_onPlayerTick);
+      if (source.quality > 0) {
+        ref
+            .read(playbackSettingsProvider.notifier)
+            .setPreferredQuality(source.quality);
+      }
+      setState(() {
+        _loading = false;
+        _error = null;
+      });
+      _setKeepAwake(previousWasPlaying);
+      _scheduleHide();
+      try {
+        await old.dispose();
+      } catch (error, stack) {
+        AppErrorReporter.instance.report(
+          error,
+          stack,
+          category: ErrorCategory.playback,
+          context: {
+            'stage': 'disposeReplacedController',
+            'videoId': widget.videoId,
+          },
+        );
+      }
+    } catch (error, stack) {
+      if (next != null) {
+        try {
+          await next.dispose();
+        } catch (_) {}
+      }
+      if (mounted && oldDetached && identical(_controller, old)) {
+        await _restoreOld(
+          old,
+          wasPausedByUs: oldPausedByUs,
+          wasPlaying: previousWasPlaying,
+        );
+      }
       AppErrorReporter.instance.report(
         error,
         stack,
@@ -411,12 +518,44 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         },
       );
       if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _source = previousSource;
-        _error = hanimeErrorCopy(error, fallback: '切换画质失败');
-      });
+      // 不回滚成整页错误态：保留旧画面与旧控制器，只给一次性提示。
+      if (_controller?.value.isInitialized ?? false) {
+        _showHint(
+          Icons.error_outline_rounded,
+          AppStrings.of(context).qualitySwitchFailed,
+          duration: const Duration(seconds: 2),
+        );
+      }
     }
+  }
+
+  /// 提交新源前出现更新的选择时，恢复旧控制器原来的播放/暂停状态。
+  Future<void> _restoreOld(
+    VideoPlayerController old, {
+    required bool wasPausedByUs,
+    required bool wasPlaying,
+  }) async {
+    if (!identical(_controller, old)) return;
+    old.addListener(_onPlayerTick);
+    _wasPlaying = wasPlaying;
+    if (wasPausedByUs && wasPlaying) {
+      try {
+        await old.play();
+      } catch (_) {}
+      _setKeepAwake(true);
+      return;
+    }
+    _setKeepAwake(old.value.isPlaying);
+  }
+
+  /// 超出新源时长时留 0.5 秒余量，避免刚好 seek 到结尾直接触发播放完成。
+  static Duration _clampPosition(Duration position, Duration duration) {
+    if (position < Duration.zero) return Duration.zero;
+    if (duration <= Duration.zero) return position;
+    final maxTarget = duration > const Duration(seconds: 1)
+        ? duration - const Duration(milliseconds: 500)
+        : duration;
+    return position > maxTarget ? maxTarget : position;
   }
 
   StreamSource _pick(List<StreamSource> sources, int? preferredQuality) {
@@ -584,11 +723,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
 
   void _showGestureValue(double value) {
     final percent = (value * 100).round();
+    final strings = AppStrings.of(context);
     _showHint(
       _gestureIsBrightness
           ? Icons.brightness_6_rounded
           : Icons.volume_up_rounded,
-      _gestureIsBrightness ? '亮度 $percent%' : '音量 $percent%',
+      '${_gestureIsBrightness ? strings.brightnessGesture : strings.volumeGesture} $percent%',
       alignment: _gestureIsBrightness
           ? Alignment.centerLeft
           : Alignment.centerRight,
@@ -653,7 +793,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     if (controller == null || !controller.value.isInitialized) return;
     _speedBeforeHold = _speed;
     controller.setPlaybackSpeed(2.0);
-    _showHint(Icons.fast_forward_rounded, '2x 倍速播放中');
+    _showHint(Icons.fast_forward_rounded, AppStrings.of(context).holdSpeedHint);
   }
 
   void _endHold() {
@@ -663,10 +803,40 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     _clearHint();
   }
 
+  Future<void> _captureFrame() async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    final strings = AppStrings.of(context);
+    _showHint(Icons.photo_camera_rounded, strings.screenshotSaving);
+    final result = await _frameCapture.captureAndSave(controller);
+    if (!mounted) return;
+    final (icon, text) = switch (result.status) {
+      FrameCaptureStatus.saved => (
+        Icons.check_circle_rounded,
+        strings.screenshotSaved,
+      ),
+      FrameCaptureStatus.permissionDenied => (
+        Icons.lock_outline_rounded,
+        strings.screenshotPermissionDenied,
+      ),
+      FrameCaptureStatus.unsupported => (
+        Icons.block_rounded,
+        strings.screenshotUnsupported,
+      ),
+      FrameCaptureStatus.failed => (
+        Icons.error_outline_rounded,
+        strings.screenshotFailed,
+      ),
+    };
+    _showHint(icon, text, duration: const Duration(milliseconds: 2000));
+    _scheduleHide();
+  }
+
   void _showHint(
     IconData icon,
     String text, {
     Alignment alignment = Alignment.center,
+    Duration duration = const Duration(milliseconds: 850),
   }) {
     _hintTimer?.cancel();
     setState(() {
@@ -674,7 +844,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       _hintText = text;
       _hintAlignment = alignment;
     });
-    _hintTimer = Timer(const Duration(milliseconds: 850), () {
+    _hintTimer = Timer(duration, () {
       if (mounted) _clearHint();
     });
   }
@@ -823,6 +993,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                 outroSkipSeconds: playback.outroSkipSeconds,
                 onSkipIntro: playback.introSkipSeconds > 0 ? _skipIntro : null,
                 onSkipOutro: playback.outroSkipSeconds > 0 ? _skipOutro : null,
+                onScreenshot: _captureFrame,
                 hintText: _hintText,
                 hintIcon: _hintIcon,
                 hintAlignment: _hintAlignment,
