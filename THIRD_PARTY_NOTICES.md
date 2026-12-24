@@ -24,12 +24,13 @@ Chisa 的移动端播放器通过 `fvp 0.41.0`（Flutter 插件）使用预编�
 | 平台 | 固定来源 | 大小 | SHA-256 |
 | --- | --- | --- | --- |
 | Android | `https://github.com/wang-bin/mdk-sdk/releases/download/v0.41.0/mdk-sdk-android.7z` | 20,494,319 | `4e75c5bf59be2ad9c29765ed1032505fd7a745a9687cc0ed593f1b2f7b12b3f9` |
-| iOS | `https://github.com/wang-bin/mdk-sdk/releases/download/v0.41.0/mdk-sdk-apple.tar.xz` | 35,028,832 | `9197ce2b6f3d31674d16aa96c665dbed0603d42f428bd4a5c1ef69f67cfcf28c` |
+| iOS | `https://github.com/wang-bin/mdk-sdk/releases/download/v0.41.0/mdk-sdk-apple.zip` | 74,769,328 | `ba4cb4718b660785c3c9bceb763baee9827e6431fabdfffc8f04be31f4131613` |
 
 - Android：`android/build.gradle.kts` 向 FVP 的 CMake 注入 `FVP_DEPS_URL`、`FVP_DEPS_ARCHIVE`、`FVP_DEPS_SHA256`；
-  FVP `cmake/deps.cmake` 下载后强制校验 SHA-256。
-- iOS：`ios/mdk.podspec` 替换 mdk 官方 podspec 的 SourceForge nightly 地址为上述 GitHub Release 资产并带 `:sha256`；
-  `ios/Podfile` 通过 `pod 'mdk', :podspec => ...` 覆盖 FVP `s.dependency 'mdk', '~> 0.41.0'`。
+  FVP `cmake/deps.cmake` 下载后强制校验 SHA-256（本地构建日志已确认从固定 URL 下载并校验通过）。
+- iOS：Flutter 3.50.2 以 Swift Package Manager 集成 `fvp/darwin/fvp/Package.swift`，其 `binaryTarget("mdk")`
+  已固定到上述 GitHub Release 资产并带 SwiftPM checksum（即该 zip 的 SHA-256，已下载复核一致）；
+  `ios/Podfile` 不重复引入 `mdk` pod，避免 `mdk.framework` 被重复嵌入。
 
 ## 单源 MP4 并发能力边界
 

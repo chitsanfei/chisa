@@ -39,10 +39,6 @@ flutter_ios_podfile_setup
 target 'Runner' do
   use_frameworks!
   use_modular_headers!
-
-  # 固定 libmdk 预编译 SDK 到 mdk-sdk v0.41.0 GitHub Release，并校验 SHA-256；
-  # 覆盖 mdk 官方 podspec 中随时间变化的 SourceForge nightly 地址。
-  pod 'mdk', :podspec => File.expand_path('mdk.podspec', __dir__)
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
   target 'RunnerTests' do
     inherit! :search_paths
